@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>에스텍 차세대 결재시스템</title>
+  <title>휴가원 결재시스템</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
   <style>
     body { background-color: #0d1117; color: #ffffff; font-family: 'Pretendard', sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; }
@@ -38,6 +38,7 @@
   </div>
 
   <script>
+    // [결재 화면 버전 2026.12.08] 링크 값 검사 추가(허용되지 않은 서버 주소 차단), 처리 결과별 아이콘 구분
     function goBackOrClose() {
       if (window.history.length > 1) { window.history.back(); } 
       else { window.close(); }
@@ -50,30 +51,39 @@
       const uuid = urlParams.get('uuid');
       const gasUrl = urlParams.get('gasUrl');
 
-      if (!action || !uuid || !gasUrl) {
+      // [보안] 허용된 값만 통과 : 동작은 승인/반려, 차수는 1/2, 문서번호는 영문·숫자, 서버 주소는 구글 앱스스크립트 주소만
+      const gasOk = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(gasUrl || '');
+      const valid = (action === 'approve' || action === 'reject') && (level === '1' || level === '2') && /^[A-Za-z0-9_-]{6,64}$/.test(uuid || '') && gasOk;
+
+      if (!valid) {
         document.getElementById('loadingUI').style.display = 'none';
         document.getElementById('resultUI').style.display = 'block';
         document.getElementById('icon').innerText = "⚠️";
         document.getElementById('resTitle').innerText = "잘못된 접근";
-        document.getElementById('resSubtitle').innerText = "결재 정보가 누락되었습니다.";
+        document.getElementById('resSubtitle').innerText = "결재 정보가 누락되었거나 올바르지 않은 링크입니다.";
         return;
       }
 
       // 구글 앱스 스크립트 API 호출
-      const apiUrl = `${gasUrl}?action=${action}&level=${level}&uuid=${uuid}&api=true`;
-      
+      const apiUrl = `${gasUrl}?action=${encodeURIComponent(action)}&level=${encodeURIComponent(level)}&uuid=${encodeURIComponent(uuid)}&api=true`;
+
       fetch(apiUrl)
         .then(response => response.json())
         .then(data => {
           document.getElementById('loadingUI').style.display = 'none';
           document.getElementById('resultUI').style.display = 'block';
-          
+
           if(data.result === 'success') {
-            document.getElementById('icon').innerText = data.title.includes('승인') ? '✔️' : '❌';
+            // 서버가 알려주는 처리 종류(kind)로 아이콘 결정: 승인 ✔️ / 반려 ❌ / 처리 불가 ⚠️
+            let icon = '✔️';
+            if (data.kind === 'rejected') icon = '❌';
+            else if (data.kind === 'blocked') icon = '⚠️';
+            else if (!data.kind) icon = (data.title || '').includes('승인') ? '✔️' : '❌';
+            document.getElementById('icon').innerText = icon;
             document.getElementById('resTitle').innerText = data.title;
             document.getElementById('resSubtitle').innerText = data.subtitle;
-            document.getElementById('resFormType').innerText = data.formType + " 제출원";
-            document.getElementById('resApproverMsg').innerText = data.approverMsg;
+            document.getElementById('resFormType').innerText = data.formType ? data.formType + " 제출원" : "-";
+            document.getElementById('resApproverMsg').innerText = data.approverMsg || "-";
           } else {
             document.getElementById('icon').innerText = "❌";
             document.getElementById('resTitle').innerText = "오류 발생";
