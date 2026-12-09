@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>휴가원 결재시스템</title>
+  <title>에스텍 차세대 결재시스템</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
   <style>
     body { background-color: #0d1117; color: #ffffff; font-family: 'Pretendard', sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; }
@@ -15,6 +15,16 @@
   </style>
 </head>
 <body>
+
+  <div id="rejectUI" class="card" style="display: none; border-color: #e74c3c;">
+    <div style="font-size: 40px; margin-bottom: 10px;">✍️</div>
+    <h2 style="color: #f1c40f; margin: 0 0 10px 0;">반려 사유를 입력해 주세요</h2>
+    <p style="color: #8b949e; font-size: 14px; line-height: 1.6; margin: 0 0 15px 0;">입력하신 사유는 기안자에게 가는 반려 메일에 그대로 표시됩니다.</p>
+    <textarea id="reasonBox" maxlength="300" rows="5" placeholder="예) 12/11 근무 인원이 부족하여 날짜 변경 바랍니다." style="width: 100%; box-sizing: border-box; padding: 12px; border-radius: 8px; border: 1px solid #30363d; background: #0d1117; color: #ffffff; font-size: 15px; font-family: inherit; resize: vertical;"></textarea>
+    <div id="reasonCount" style="text-align: right; color: #8b949e; font-size: 12px; margin-top: 4px;">0 / 300</div>
+    <p id="reasonErr" style="color: #ff7b72; font-size: 13px; min-height: 18px; margin: 8px 0 0 0;"></p>
+    <button id="rejectBtn" class="btn" style="background: #e74c3c; color: #ffffff; width: 100%;">❌ 사유를 적어서 반려 메일 보내기</button>
+  </div>
 
   <div id="loadingUI" class="card">
     <div class="spinner"></div>
@@ -38,7 +48,7 @@
   </div>
 
   <script>
-    // [결재 화면 버전 2026.12.08] 링크 값 검사 추가(허용되지 않은 서버 주소 차단), 처리 결과별 아이콘 구분
+    // [결재 화면 버전 2026.12.09] 링크 값 검사(허용되지 않은 서버 주소 차단), 처리 결과별 아이콘 구분, 반려 시 사유 입력 후 처리
     function goBackOrClose() {
       if (window.history.length > 1) { window.history.back(); } 
       else { window.close(); }
@@ -64,39 +74,60 @@
         return;
       }
 
-      // 구글 앱스 스크립트 API 호출
-      const apiUrl = `${gasUrl}?action=${encodeURIComponent(action)}&level=${encodeURIComponent(level)}&uuid=${encodeURIComponent(uuid)}&api=true`;
+      // 서버(구글 앱스 스크립트) 호출
+      const callServer = (reason) => {
+        document.getElementById('rejectUI').style.display = 'none';
+        document.getElementById('loadingUI').style.display = 'block';
+        let apiUrl = `${gasUrl}?action=${encodeURIComponent(action)}&level=${encodeURIComponent(level)}&uuid=${encodeURIComponent(uuid)}&api=true`;
+        if (reason) apiUrl += `&reason=${encodeURIComponent(reason)}`;
 
-      fetch(apiUrl)
-        .then(response => response.json())
-        .then(data => {
-          document.getElementById('loadingUI').style.display = 'none';
-          document.getElementById('resultUI').style.display = 'block';
+        fetch(apiUrl)
+          .then(response => response.json())
+          .then(data => {
+            document.getElementById('loadingUI').style.display = 'none';
+            document.getElementById('resultUI').style.display = 'block';
 
-          if(data.result === 'success') {
-            // 서버가 알려주는 처리 종류(kind)로 아이콘 결정: 승인 ✔️ / 반려 ❌ / 처리 불가 ⚠️
-            let icon = '✔️';
-            if (data.kind === 'rejected') icon = '❌';
-            else if (data.kind === 'blocked') icon = '⚠️';
-            else if (!data.kind) icon = (data.title || '').includes('승인') ? '✔️' : '❌';
-            document.getElementById('icon').innerText = icon;
-            document.getElementById('resTitle').innerText = data.title;
-            document.getElementById('resSubtitle').innerText = data.subtitle;
-            document.getElementById('resFormType').innerText = data.formType ? data.formType + " 제출원" : "-";
-            document.getElementById('resApproverMsg').innerText = data.approverMsg || "-";
-          } else {
-            document.getElementById('icon').innerText = "❌";
-            document.getElementById('resTitle').innerText = "오류 발생";
-            document.getElementById('resSubtitle').innerText = data.message;
-          }
-        })
-        .catch(error => {
-          document.getElementById('loadingUI').style.display = 'none';
-          document.getElementById('resultUI').style.display = 'block';
-          document.getElementById('icon').innerText = "📡";
-          document.getElementById('resTitle').innerText = "통신 오류";
-          document.getElementById('resSubtitle').innerText = "네트워크 문제로 결과를 가져오지 못했습니다.";
+            if(data.result === 'success') {
+              // 서버가 알려주는 처리 종류(kind)로 아이콘 결정: 승인 ✔️ / 반려 ❌ / 처리 불가 ⚠️
+              let icon = '✔️';
+              if (data.kind === 'rejected') icon = '❌';
+              else if (data.kind === 'blocked') icon = '⚠️';
+              else if (!data.kind) icon = (data.title || '').includes('승인') ? '✔️' : '❌';
+              document.getElementById('icon').innerText = icon;
+              document.getElementById('resTitle').innerText = data.title;
+              document.getElementById('resSubtitle').innerText = data.subtitle;
+              document.getElementById('resFormType').innerText = data.formType ? data.formType + " 제출원" : "-";
+              document.getElementById('resApproverMsg').innerText = data.approverMsg || "-";
+            } else {
+              document.getElementById('icon').innerText = "❌";
+              document.getElementById('resTitle').innerText = "오류 발생";
+              document.getElementById('resSubtitle').innerText = data.message;
+            }
+          })
+          .catch(error => {
+            document.getElementById('loadingUI').style.display = 'none';
+            document.getElementById('resultUI').style.display = 'block';
+            document.getElementById('icon').innerText = "📡";
+            document.getElementById('resTitle').innerText = "통신 오류";
+            document.getElementById('resSubtitle').innerText = "네트워크 문제로 결과를 가져오지 못했습니다.";
+          });
+      };
+
+      if (action === 'reject') {
+        // 반려는 사유를 먼저 입력받고, 버튼을 눌러야 처리됩니다 (메일 링크만 눌러서는 처리되지 않음)
+        document.getElementById('loadingUI').style.display = 'none';
+        document.getElementById('rejectUI').style.display = 'block';
+        const box = document.getElementById('reasonBox');
+        box.addEventListener('input', () => { document.getElementById('reasonCount').innerText = box.value.length + ' / 300'; });
+        document.getElementById('rejectBtn').addEventListener('click', () => {
+          const reason = box.value.trim();
+          if (reason.length < 2) { document.getElementById('reasonErr').innerText = '반려 사유를 2글자 이상 입력해 주세요.'; box.focus(); return; }
+          document.getElementById('rejectBtn').disabled = true;
+          callServer(reason);
         });
+        return;
+      }
+      callServer('');
     }
   </script>
 </body>
